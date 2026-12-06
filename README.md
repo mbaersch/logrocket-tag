@@ -10,6 +10,8 @@ replaces Custom HTML snippets:
 
 This template is not affiliated with or supported by LogRocket.
 
+![Template Status](https://img.shields.io/badge/Community%20Template%20Gallery%20Status-submitted-orange) ![Repo Size](https://img.shields.io/github/repo-size/mbaersch/logrocket-tag) ![License](https://img.shields.io/github/license/mbaersch/logrocket-tag)
+
 ## Setup
 
 1. Import `template.tpl` in GTM under *Templates → Tag Templates → New → ⋮ → Import*.
@@ -107,8 +109,11 @@ Property and trait values from variables keep their type; LogRocket accepts stri
 arrays of these. Property names must be shorter than 100 characters. *Revenue* accepts `42.99`, `42,99`,
 `1.234,56` or `1,234.56`; with both separators the last one is the decimal separator.
 
-LogRocket methods only work after the script has loaded. The template buffers all actions and passes them on
-after `LogRocket.init()` – no tag sequencing needed. If LogRocket was loaded in another way, the template
+LogRocket methods only work after the script has loaded. While the script is loading, the template buffers
+actions and passes them on after `LogRocket.init()`, so actions in the init tag itself or in tags firing
+shortly after it need no tag sequencing. Actions without consent or before the init tag has fired are
+dropped, not replayed after a later consent: if an action tag can fire before the init tag, use tag
+sequencing (init tag as setup tag). If LogRocket was loaded in another way, the template
 detects it and calls the methods directly; consent handling and session events then do not apply.
 
 ### Forwarding dataLayer events

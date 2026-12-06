@@ -20,7 +20,8 @@ ___INFO___
   ],
   "brand": {
     "id": "mbaersch",
-    "displayName": "mbaersch"
+    "displayName": "mbaersch",
+    "thumbnail": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABABAMAAABYR2ztAAAAMFBMVEUAAAB1Sbt7TcVnTbN1Sbt7Prx1Sbt8a+gAAP//AP+BUM5/AH+oVvp/f3+qVap6TMMmHkD/AAAAEHRSTlMA/PsWoAVjCAEB/wIDAgOlwREr9gAAAvdJREFUeNqllc9LFGEYx7/vzM6upq0zm9GWuc3WdjCyRqNLWG1KBUKwEIKn2PoHSgg6RVsdO7RdpC5RkkGEtdEhlTI7RBGGKxp4sJw1oU3NfXeDdhacmQ669s7OjJfe0/vjw/f5vs8887w8rONmLouNRg2QtO4Q61KJLH0oWXZ462qhaGzt/uiuoHC5vDRvkeDYxeZJSk2jJeUa4o4nq6EUmp1yUxjKU8A8P+Dmwa81UAAkhLRziF55WgNACsF5Z2CuoAIAAmrJEeAXTA0AoMnBrJNJz7PyTHS+xdALujoxv086AuJ6gojH6Zo8QhSkjpgU2BVN2hU4AiDQXp8HiKg6lEKiJSwF4oA3LAV2OnmItlDUD/iU4TBMH++QB/ozS4p7IkukSLXavGFXeJUGmifif369BIwqe4iaFROo1hOamgL0joQN0HgRKAqJoBwDqEptAAcAk58erjQ1UxBFtXswAFNS3m+6IsGxJn0AsNxRSl+eBfAvUetZLxIA5rdTofumRWEd8OgAkJ+ZqaPOgKADgJlbW6ZsHiK68x9X/tyCcXycOd+yv6xRJkcmfmgMoBXGDAvA93ut3qrOIMsCB0+PW6tDW542GZO+s28r62fx8CUGEK7bCoxUxZhbJPIpWgnwi4wCHa08h2n42ERFXdvaKhAddTjyMkAsKtpMcr8Zk4LZaDN5gKYZD5w9giwzJ5xO7USSAYiHAIAkAgAhAGCKaQbQmhQAJFICQG7vFgGIyRgbXJYB1A/vlSRJvDB2QgR4v8WdCkA60vbO3x7J6IceEYArWmoyngEh/TcanqSBY62NcybVDWsJevr6lBjg6+pSAIHv3LftrkVBuPW5t7p7vpY+BX9x6mjqdaknaGvFqQc7Bgutoa8ZonqL9l/vXHcMWs4/M5LJAUWhLenQzGOB52utWHd5DtzrAUwTJhsBYh4IEFdAHudkkHyMet3i8YonHIjzimuIq1+u0brtZ6bdH+bkaOdjoSa5waXe9JwcxP+Ne+mKjb/4cexmMqeQ7wAAAABJRU5ErkJggg=="
   },
   "description": "Unofficial LogRocket tag: loads LogRocket with optional consent check and privacy options, pushes session URL to dataLayer. Uses LogRocket API (identify, track, captureMessage).",
   "containerContexts": [
@@ -825,7 +826,7 @@ ___TEMPLATE_PARAMETERS___
         ]
       }
     ],
-    "help": "Actions run in this order: start new session, identify, track, capture message. They are buffered until LogRocket has loaded."
+    "help": "Actions run in this order: start new session, identify, track, capture message. They are buffered while LogRocket is loading. Without consent or before the init tag has fired they are dropped: use tag sequencing if an action tag can fire before the init tag."
   }
 ]
 
@@ -972,6 +973,11 @@ function callLR(method, args) {
   if (isReady()) {
     invokeLR(method, a);
     log('LogRocket.' + method + '() called', a);
+    return;
+  }
+  // Only buffer while an init is loading; earlier calls would be replayed after a later consent.
+  if (!templateStorage.getItem(KEY_REQUESTED)) {
+    log('LogRocket.' + method + '() dropped: LogRocket not initialized (no consent or init tag not fired yet)', a);
     return;
   }
   const pending = templateStorage.getItem(KEY_PENDING) || [];
@@ -1266,24 +1272,32 @@ function runActions() {
 
 /* ---------- main ---------- */
 
-runActions();
+// Init first, so actions of the same tag are buffered while the script loads.
+let initResult;
+let actionsDone = false;
+
+function finish() {
+  if (initResult === undefined || !actionsDone) return;
+  if (initResult && !hasError) {
+    data.gtmOnSuccess();
+  } else {
+    data.gtmOnFailure();
+  }
+}
 
 if (data.initEnabled) {
   startInit(function (success) {
-    if (success && !hasError) {
-      data.gtmOnSuccess();
-    } else {
-      data.gtmOnFailure();
-    }
+    initResult = success;
+    finish();
   });
 } else {
+  initResult = true;
   drainPendingCalls();
-  if (hasError) {
-    data.gtmOnFailure();
-  } else {
-    data.gtmOnSuccess();
-  }
 }
+
+runActions();
+actionsDone = true;
+finish();
 
 
 ___WEB_PERMISSIONS___
@@ -2110,14 +2124,50 @@ scenarios:
       ['track', 'Purchase', {coupon: true, revenue: 1234.56}],
       ['captureMessage', 'Checkout failed', {tags: {step: 'payment'}}]
     ]);
-- name: Actions without init are buffered until init
+- name: Actions before init are dropped
   code: |-
     runCode({trackEnabled: true, trackName: 'Early', trackProperties: []});
     assertThat(lrCalls).isEqualTo([]);
     assertApi('gtmOnSuccess').wasCalled();
 
     runCode(initData);
-    assertThat(lrCalls).isEqualTo([['init', 'abc123/shop', {}], ['track', 'Early']]);
+    assertThat(lrCalls).isEqualTo([['init', 'abc123/shop', {}]]);
+- name: Actions while script is loading are buffered until init
+  code: |-
+    let finishLoad;
+    mock('injectScript', function (url, onSuccess) {
+      injected.push(url);
+      finishLoad = onSuccess;
+    });
+    initData.trackEnabled = true;
+    initData.trackName = 'Same tag';
+    initData.trackProperties = [];
+
+    runCode(initData);
+    runCode({trackEnabled: true, trackName: 'Other tag', trackProperties: []});
+    assertThat(lrCalls).isEqualTo([]);
+
+    finishLoad();
+    assertThat(lrCalls).isEqualTo([['init', 'abc123/shop', {}], ['track', 'Same tag'], ['track', 'Other tag']]);
+- name: Actions of init tag without consent are dropped, also after later consent
+  code: |-
+    initData.consentMode = 'gcm';
+    initData.gcmConsentType = 'analytics_storage';
+    initData.trackEnabled = true;
+    initData.trackName = 'Before consent';
+    initData.trackProperties = [];
+    let listener;
+    mock('isConsentGranted', function (type) {
+      return false;
+    });
+    mock('addConsentListener', function (type, fn) {
+      listener = fn;
+    });
+
+    runCode(initData);
+    listener('analytics_storage', true);
+
+    assertThat(lrCalls).isEqualTo([['init', 'abc123/shop', {}]]);
 - name: Session URL is pushed to dataLayer for every session
   code: |-
     initData.sessionEventEnabled = true;
