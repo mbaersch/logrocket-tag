@@ -269,7 +269,7 @@ ___TEMPLATE_PARAMETERS___
               }
             ],
             "simpleValueType": true,
-            "defaultValue": "false",
+            "defaultValue": "true",
             "help": "dom.inputSanitizer. Elements with data-public are still recorded."
           },
           {
@@ -342,7 +342,7 @@ ___TEMPLATE_PARAMETERS___
             "checkboxText": "Record console logs",
             "simpleValueType": true,
             "defaultValue": true,
-            "help": "console.isEnabled"
+            "help": "console.isEnabled. Everything written to browser console is recorded, including data logged by other scripts."
           },
           {
             "type": "CHECKBOX",
@@ -387,8 +387,8 @@ ___TEMPLATE_PARAMETERS___
               }
             ],
             "simpleValueType": true,
-            "defaultValue": "full",
-            "help": "network.requestSanitizer",
+            "defaultValue": "noBodyHeaders",
+            "help": "network.requestSanitizer. Bodies and headers may contain form data, tokens or session IDs.",
             "enablingConditions": [
               {
                 "paramName": "networkEnabled",
@@ -421,7 +421,7 @@ ___TEMPLATE_PARAMETERS___
               }
             ],
             "simpleValueType": true,
-            "defaultValue": "full",
+            "defaultValue": "noBodyHeaders",
             "help": "network.responseSanitizer",
             "enablingConditions": [
               {

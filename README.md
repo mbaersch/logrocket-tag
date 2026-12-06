@@ -46,6 +46,10 @@ initialized only once per page.
 Sanitizers are built by the template from these fields; custom sanitizer code is not possible in a sandboxed
 template.
 
+Defaults are stricter than LogRocket's own: all input fields are redacted, and network requests and
+responses are recorded without bodies and headers, which often contain form data, tokens or session IDs.
+Console logs are recorded by default, including everything other scripts write to the console.
+
 ### Script URL
 
 LogRocket's setup snippet loads `LogRocket.min.js` from one of several CDN hosts. All hosts known to the
