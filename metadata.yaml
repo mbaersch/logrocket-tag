@@ -1,0 +1,5 @@
+homepage: "https://github.com/mbaersch/logrocket-tag"
+documentation: "https://github.com/mbaersch/logrocket-tag#readme"
+versions:
+  - sha: 0377bc67ee9ec8583fcda758250dc7474208d7f8
+    changeNotes: Initial release.
